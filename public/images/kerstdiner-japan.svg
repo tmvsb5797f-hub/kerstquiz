@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450">
+  <defs>
+    <linearGradient id="bg3" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#142C24"/>
+      <stop offset="100%" stop-color="#2D151D"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="450" fill="url(#bg3)"/>
+  <!-- Subtiele rode zon / lantaarngloed -->
+  <circle cx="400" cy="200" r="150" fill="#B82935" opacity="0.22"/>
+  <!-- Feesttafel -->
+  <rect x="0" y="340" width="800" height="110" fill="#3A2218"/>
+  <rect x="0" y="340" width="800" height="12" fill="#E6B85C" opacity="0.6"/>
+  <!-- Feestemmer in het midden -->
+  <polygon points="315,175 485,175 462,348 338,348" fill="#FBF7EE"/>
+  <!-- Rode strepen op emmer -->
+  <polygon points="342,175 376,175 368,348 348,348" fill="#B5222E"/>
+  <polygon points="424,175 458,175 452,348 432,348" fill="#B5222E"/>
+  <!-- Gouden rand -->
+  <rect x="308" y="164" width="184" height="20" rx="8" fill="#E6B85C"/>
+  <!-- Krokante drumsticks bovenop -->
+  <g fill="#C97B2E" stroke="#8C4B12" stroke-width="3">
+    <ellipse cx="362" cy="148" rx="34" ry="22" transform="rotate(-18 362 148)"/>
+    <ellipse cx="436" cy="146" rx="34" ry="22" transform="rotate(16 436 146)"/>
+    <ellipse cx="400" cy="134" rx="36" ry="24"/>
+  </g>
+  <!-- Hulstblaadjes links en rechts -->
+  <g fill="#1F6E43">
+    <ellipse cx="260" cy="340" rx="34" ry="15" transform="rotate(-20 260 340)"/>
+    <ellipse cx="290" cy="350" rx="30" ry="14" transform="rotate(15 290 350)"/>
+    <ellipse cx="540" cy="340" rx="34" ry="15" transform="rotate(20 540 340)"/>
+    <ellipse cx="510" cy="350" rx="30" ry="14" transform="rotate(-15 510 350)"/>
+  </g>
+  <g fill="#D93848">
+    <circle cx="282" cy="344" r="7"/>
+    <circle cx="272" cy="352" r="6"/>
+    <circle cx="518" cy="344" r="7"/>
+    <circle cx="528" cy="352" r="6"/>
+  </g>
+  <!-- Gouden sterretjes -->
+  <g fill="#F6C85F">
+    <polygon points="180,115 186,130 202,130 189,140 194,155 180,145 166,155 171,140 158,130 174,130"/>
+    <polygon points="625,105 630,117 643,117 633,125 637,137 625,129 613,137 617,125 607,117 620,117"/>
+    <circle cx="240" cy="215" r="4"/>
+    <circle cx="580" cy="230" r="4.5"/>
+  </g>
+</svg>
