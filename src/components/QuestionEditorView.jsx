@@ -11,6 +11,7 @@ import {
   importQuestionPack,
   compressImageFileToDataUrl,
 } from '../game/questionStore';
+import { QUESTION_TYPE_LABELS } from '../game/constants';
 
 const CATEGORY_ICONS = ['🏡', '🎄', '🎬', '🎵', '🦌', '🍪', '🎁', '📸', '⭐', '☃️', '🍷', '🎯'];
 
@@ -20,6 +21,9 @@ const EMPTY_FORM = () => ({
   categoryId: 'familie',
   question: '',
   options: ['', '', '', ''],
+  emojis: ['🎄', '❄️', '🎁', '⭐'],
+  items: ['', '', '', ''],
+  orderHint: 'Van eerste naar laatste',
   correctOptionIndex: 0,
   correctBool: true,
   correctNumber: '',
@@ -102,20 +106,31 @@ export default function QuestionEditorView({ onBack, backLabel = 'Terug naar sta
 
     let correctAnswer;
     let options;
+    let emojis;
+    let items;
+    let orderHint;
     let unit;
     let tolerance;
 
-    if (form.type === 'multiple_choice') {
+    if (form.type === 'multiple_choice' || form.type === 'emoji_riddle') {
       const cleanedOpts = form.options.map((o) => o.trim());
       if (cleanedOpts.some((o) => !o)) {
-        setFormError('Vul alle 4 antwoordopties in voor een meerkeuzevraag.');
+        setFormError('Vul alle 4 antwoordopties in.');
         return;
       }
       options = cleanedOpts;
       correctAnswer = Number(form.correctOptionIndex);
+      if (form.type === 'emoji_riddle') {
+        const cleanedEmojis = form.emojis.map((em) => em.trim()).filter(Boolean);
+        if (cleanedEmojis.length < 2) {
+          setFormError('Vul minstens 2 emoji-hints in voor het emoji-raadsel.');
+          return;
+        }
+        emojis = cleanedEmojis.slice(0, 4);
+      }
     } else if (form.type === 'true_false') {
       correctAnswer = Boolean(form.correctBool);
-    } else {
+    } else if (form.type === 'estimation') {
       const parsed = Number(String(form.correctNumber).trim().replace(',', '.'));
       if (String(form.correctNumber).trim() === '' || Number.isNaN(parsed)) {
         setFormError('Vul het juiste getal in voor de schattingsvraag.');
@@ -124,9 +139,15 @@ export default function QuestionEditorView({ onBack, backLabel = 'Terug naar sta
       correctAnswer = parsed;
       unit = form.unit.trim();
       const parsedTol = Number(String(form.tolerance).trim().replace(',', '.'));
-      if (!Number.isNaN(parsedTol) && parsedTol > 0) {
-        tolerance = parsedTol;
+      if (!Number.isNaN(parsedTol) && parsedTol > 0) tolerance = parsedTol;
+    } else if (form.type === 'ordering') {
+      const cleanedItems = form.items.map((it) => it.trim());
+      if (cleanedItems.some((it) => !it)) {
+        setFormError('Vul alle 4 kaartjes in de juiste volgorde in.');
+        return;
       }
+      items = cleanedItems;
+      orderHint = form.orderHint.trim();
     }
 
     const chosenCat = categories.find((c) => c.id === form.categoryId);
@@ -137,6 +158,9 @@ export default function QuestionEditorView({ onBack, backLabel = 'Terug naar sta
       category: chosenCat?.name || 'Eigen / Familie',
       question: qText,
       options,
+      emojis,
+      items,
+      orderHint,
       correctAnswer,
       unit,
       tolerance,
@@ -165,8 +189,17 @@ export default function QuestionEditorView({ onBack, backLabel = 'Terug naar sta
       type: q.type,
       categoryId: q.categoryId || 'familie',
       question: q.question || '',
-      options: q.type === 'multiple_choice' ? [...(q.options || ['', '', '', ''])] : ['', '', '', ''],
-      correctOptionIndex: q.type === 'multiple_choice' ? Number(q.correctAnswer) || 0 : 0,
+      options:
+        q.type === 'multiple_choice' || q.type === 'emoji_riddle'
+          ? [...(q.options || ['', '', '', ''])]
+          : ['', '', '', ''],
+      emojis: q.type === 'emoji_riddle' ? [...(q.emojis || ['🎄', '❄️', '🎁', '⭐'])] : ['🎄', '❄️', '🎁', '⭐'],
+      items: q.type === 'ordering' ? [...(q.items || ['', '', '', ''])] : ['', '', '', ''],
+      orderHint: q.orderHint || 'Van eerste naar laatste',
+      correctOptionIndex:
+        q.type === 'multiple_choice' || q.type === 'emoji_riddle'
+          ? Number(q.correctAnswer) || 0
+          : 0,
       correctBool: q.type === 'true_false' ? Boolean(q.correctAnswer) : true,
       correctNumber: q.type === 'estimation' ? String(q.correctAnswer ?? '') : '',
       unit: q.unit || '',
@@ -227,9 +260,7 @@ export default function QuestionEditorView({ onBack, backLabel = 'Terug naar sta
   const countsByCategory = useMemo(() => {
     const map = {};
     for (const q of questions) {
-      if (!q.disabled) {
-        map[q.categoryId] = (map[q.categoryId] || 0) + 1;
-      }
+      if (!q.disabled) map[q.categoryId] = (map[q.categoryId] || 0) + 1;
     }
     return map;
   }, [questions]);
@@ -240,10 +271,7 @@ export default function QuestionEditorView({ onBack, backLabel = 'Terug naar sta
     return questions.filter((q) => q.categoryId === filterCat);
   }, [questions, filterCat]);
 
-  const customCount = useMemo(
-    () => questions.filter((q) => q.isCustom).length,
-    [questions]
-  );
+  const customCount = useMemo(() => questions.filter((q) => q.isCustom).length, [questions]);
   const disabledBuiltinCount = useMemo(
     () => questions.filter((q) => !q.isCustom && q.disabled).length,
     [questions]
@@ -257,9 +285,9 @@ export default function QuestionEditorView({ onBack, backLabel = 'Terug naar sta
             ← {backLabel}
           </button>
           <div>
-            <h1 className="editor-title">Eigen vragen & categorieën</h1>
+            <h1 className="editor-title">Eigen vragen &amp; categorieën</h1>
             <p className="editor-subtitle">
-              Voeg eigen familievragen en foto’s toe — ze worden direct op dit apparaat opgeslagen.
+              Voeg eigen familievragen, emoji-raadsels, stemrondes en foto’s toe.
             </p>
           </div>
         </div>
@@ -270,7 +298,6 @@ export default function QuestionEditorView({ onBack, backLabel = 'Terug naar sta
             className="btn btn-ghost btn-sm"
             onClick={handleExport}
             disabled={customCount === 0}
-            title="Download je eigen vragen als JSON-back-up"
           >
             Exporteer (.json)
           </button>
@@ -298,7 +325,6 @@ export default function QuestionEditorView({ onBack, backLabel = 'Terug naar sta
       )}
 
       <main className="editor-grid">
-        {/* LINKERKOLOM: FORMULIER VOOR NIEUWE / BEWERKENDE VRAAG */}
         <section className="editor-form-panel" aria-labelledby="editor-form-heading">
           <div className="editor-panel-top">
             <h2 id="editor-form-heading">
@@ -316,7 +342,7 @@ export default function QuestionEditorView({ onBack, backLabel = 'Terug naar sta
           </div>
 
           <form className="editor-form" onSubmit={handleSubmit} noValidate>
-            {/* Categorie kiezen of nieuwe aanmaken */}
+            {/* Categorie */}
             <div className="form-field">
               <div className="field-label-row">
                 <label htmlFor="q-category">Categorie</label>
@@ -378,14 +404,17 @@ export default function QuestionEditorView({ onBack, backLabel = 'Terug naar sta
               )}
             </div>
 
-            {/* Vraagtype kiezen */}
+            {/* Vraagtype kiezen (alle 6 types!) */}
             <fieldset className="editor-fieldset">
               <legend>Vraagtype</legend>
               <div className="type-toggle-grid">
                 {[
-                  { id: 'multiple_choice', label: 'Meerkeuze (4)' },
+                  { id: 'multiple_choice', label: 'Meerkeuze' },
                   { id: 'true_false', label: 'Waar / Niet waar' },
                   { id: 'estimation', label: 'Schatting' },
+                  { id: 'emoji_riddle', label: '🧩 Emoji-raadsel' },
+                  { id: 'ordering', label: '📊 Volgorde' },
+                  { id: 'family_vote', label: '🎭 Wie van ons?' },
                 ].map((t) => (
                   <button
                     key={t.id}
@@ -396,7 +425,7 @@ export default function QuestionEditorView({ onBack, backLabel = 'Terug naar sta
                         ...prev,
                         type: t.id,
                         timeLimit:
-                          t.id === 'true_false' ? 16 : t.id === 'estimation' ? 25 : 20,
+                          t.id === 'true_false' ? 16 : t.id === 'ordering' || t.id === 'estimation' ? 24 : 20,
                       }))
                     }
                     aria-pressed={form.type === t.id}
@@ -413,9 +442,13 @@ export default function QuestionEditorView({ onBack, backLabel = 'Terug naar sta
               <textarea
                 id="q-text"
                 name="question"
-                rows={3}
+                rows={2}
                 className="editor-textarea"
-                placeholder="Bijv. In welk jaar gingen we voor het eerst samen op wintersport?"
+                placeholder={
+                  form.type === 'family_vote'
+                    ? 'Bijv. Wie van ons verliest het vaakst zijn sleutels?'
+                    : 'Typ hier jouw kerst- of familievraag...'
+                }
                 value={form.question}
                 onChange={(e) => {
                   setForm((prev) => ({ ...prev, question: e.target.value }));
@@ -425,8 +458,31 @@ export default function QuestionEditorView({ onBack, backLabel = 'Terug naar sta
               />
             </div>
 
-            {/* Antwoorden per vraagtype */}
-            {form.type === 'multiple_choice' && (
+            {/* Emoji hints bij emoji_riddle */}
+            {form.type === 'emoji_riddle' && (
+              <fieldset className="editor-fieldset">
+                <legend>4 Emoji-aanwijzingen (verschijnen één voor één)</legend>
+                <div className="emoji-editor-row">
+                  {[0, 1, 2, 3].map((idx) => (
+                    <input
+                      key={idx}
+                      type="text"
+                      maxLength={4}
+                      className="emoji-editor-input"
+                      value={form.emojis[idx] || ''}
+                      onChange={(e) => {
+                        const next = [...form.emojis];
+                        next[idx] = e.target.value;
+                        setForm((prev) => ({ ...prev, emojis: next }));
+                      }}
+                    />
+                  ))}
+                </div>
+              </fieldset>
+            )}
+
+            {/* 4 antwoordopties voor Meerkeuze en Emoji-raadsel */}
+            {(form.type === 'multiple_choice' || form.type === 'emoji_riddle') && (
               <fieldset className="editor-fieldset">
                 <legend>4 antwoordopties (vink het juiste antwoord aan)</legend>
                 <div className="mc-editor-list">
@@ -521,7 +577,47 @@ export default function QuestionEditorView({ onBack, backLabel = 'Terug naar sta
               </div>
             )}
 
-            {/* Optionele foto (URL of uploaden vanaf apparaat) */}
+            {form.type === 'ordering' && (
+              <fieldset className="editor-fieldset">
+                <legend>4 items in de JUISTE volgorde (1 → 4)</legend>
+                <div className="mc-editor-list">
+                  {[0, 1, 2, 3].map((idx) => (
+                    <div key={idx} className="mc-editor-row">
+                      <span className="mc-correct-pick is-correct" style={{ display: 'grid', placeItems: 'center' }}>
+                        {idx + 1}
+                      </span>
+                      <input
+                        type="text"
+                        placeholder={`Stap / item #${idx + 1}`}
+                        value={form.items[idx]}
+                        onChange={(e) => {
+                          const next = [...form.items];
+                          next[idx] = e.target.value;
+                          setForm((prev) => ({ ...prev, items: next }));
+                          setFormError('');
+                        }}
+                        required
+                      />
+                    </div>
+                  ))}
+                </div>
+                <input
+                  type="text"
+                  placeholder="Hint, bijv. Van oud naar nieuw"
+                  value={form.orderHint}
+                  onChange={(e) => setForm((prev) => ({ ...prev, orderHint: e.target.value }))}
+                  style={{ marginTop: '0.35rem' }}
+                />
+              </fieldset>
+            )}
+
+            {form.type === 'family_vote' && (
+              <p className="editor-info-pill">
+                🎭 Bij een stemronde verschijnen automatisch alle spelers in de kamer op de telefoons. De meest gekozen persoon wint!
+              </p>
+            )}
+
+            {/* Afbeelding */}
             <div className="form-field">
               <div className="field-label-row">
                 <label htmlFor="q-image">Afbeelding (optioneel)</label>
@@ -561,7 +657,6 @@ export default function QuestionEditorView({ onBack, backLabel = 'Terug naar sta
               )}
             </div>
 
-            {/* Tijdslimiet en kerstweetje */}
             <div className="est-editor-grid">
               <div className="form-field">
                 <label htmlFor="q-time">Tijdslimiet (seconden)</label>
@@ -600,7 +695,6 @@ export default function QuestionEditorView({ onBack, backLabel = 'Terug naar sta
           </form>
         </section>
 
-        {/* RECHTERKOLOM: OVERZICHT PER CATEGORIE */}
         <section className="editor-list-panel" aria-label="Overzicht van alle vragen">
           <div className="editor-list-top">
             <h2>
@@ -624,7 +718,6 @@ export default function QuestionEditorView({ onBack, backLabel = 'Terug naar sta
             )}
           </div>
 
-          {/* Categorie-filterpills */}
           <div className="cat-filter-bar" role="tablist" aria-label="Filter op categorie">
             <button
               type="button"
@@ -672,9 +765,7 @@ export default function QuestionEditorView({ onBack, backLabel = 'Terug naar sta
                       {q.categoryIcon} {q.category}
                     </span>
                     <span className="editor-type-pill">
-                      {q.type === 'multiple_choice' && 'Meerkeuze'}
-                      {q.type === 'true_false' && 'Waar / Niet waar'}
-                      {q.type === 'estimation' && 'Schatting'}
+                      {QUESTION_TYPE_LABELS[q.type] || q.type}
                     </span>
                     {q.isCustom && <span className="editor-custom-pill">Eigen vraag</span>}
                     {q.image && <span className="editor-media-pill">🖼️ Foto</span>}
@@ -684,10 +775,13 @@ export default function QuestionEditorView({ onBack, backLabel = 'Terug naar sta
 
                   <p className="editor-q-answer">
                     <strong>Antwoord:</strong>{' '}
-                    {q.type === 'multiple_choice' && q.options?.[q.correctAnswer]}
+                    {(q.type === 'multiple_choice' || q.type === 'emoji_riddle') &&
+                      q.options?.[q.correctAnswer]}
                     {q.type === 'true_false' && (q.correctAnswer ? 'Waar' : 'Niet waar')}
                     {q.type === 'estimation' &&
                       `${q.correctAnswer}${q.unit ? ` ${q.unit}` : ''}`}
+                    {q.type === 'ordering' && (q.items || []).join(' → ')}
+                    {q.type === 'family_vote' && 'Stemming onder familieleden'}
                   </p>
 
                   <div className="editor-q-actions">

@@ -1,9 +1,11 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   AVATARS,
   OPTION_STYLES,
   PHASES,
   REACTION_EMOJIS,
+  ATTACK_TYPES,
+  MYSTERY_BOXES,
   createPlayerId,
   normalizeRoomCode,
 } from '../game/constants';
@@ -14,6 +16,7 @@ import {
 } from '../game/storage';
 import { usePlayerPeer } from '../game/peerPlayer';
 import SnowballOverlay from './SnowballOverlay';
+import BlackoutOverlay from './BlackoutOverlay';
 
 export default function PlayerView({ initialRoomCode = '', initialSession = null, onExit }) {
   const [roomInput, setRoomInput] = useState(
@@ -23,7 +26,6 @@ export default function PlayerView({ initialRoomCode = '', initialSession = null
   const [avatarInput, setAvatarInput] = useState(initialSession?.avatar || AVATARS[0].emoji);
   const [formError, setFormError] = useState('');
 
-  // Actieve sessie zodra speler is ingelogd/herverbonden
   const [session, setSession] = useState(() => {
     if (initialSession?.roomCode) return initialSession;
     const cleanCode = normalizeRoomCode(initialRoomCode);
@@ -37,8 +39,12 @@ export default function PlayerView({ initialRoomCode = '', initialSession = null
   const [gameState, setGameState] = useState(null);
   const [estimationInput, setEstimationInput] = useState('');
   const [estimationError, setEstimationError] = useState('');
-  const [clearedQuestionId, setClearedQuestionId] = useState(null);
-  const [snowballSentNotice, setSnowballSentNotice] = useState('');
+  const [selectedOrder, setSelectedOrder] = useState([]);
+  const [clearedAttackQuestionId, setClearedAttackQuestionId] = useState(null);
+  const [scrambledOrder, setScrambledOrder] = useState([0, 1, 2, 3]);
+  const [scrambleTriggered, setScrambleTriggered] = useState(false);
+  const [attackMode, setAttackMode] = useState('leader');
+  const [powerupNotice, setPowerupNotice] = useState('');
   const [recentEmoji, setRecentEmoji] = useState(null);
 
   const handleStateSync = useCallback((sync) => {
@@ -50,13 +56,43 @@ export default function PlayerView({ initialRoomCode = '', initialSession = null
     handleStateSync
   );
 
-  // Reset schattingsinvoer en meldingen bij nieuwe vraag
   const currentQId = gameState?.question?.id || null;
+  const activeAttack = gameState?.me?.activeAttack || null;
+  const phase = gameState?.phase;
+  const question = gameState?.question;
+
+  // Optie-volgorde (altijd boven early return zodat React hook-volgorde vast blijft)
+  const optionIndices = useMemo(() => {
+    const count = question?.options?.length || 4;
+    if (count === 4 && scrambleTriggered) return scrambledOrder;
+    return Array.from({ length: count }, (_, i) => i);
+  }, [question?.options?.length, scrambleTriggered, scrambledOrder]);
+
+  // Reset per-vraag staten zodra een nieuwe vraag begint
   useEffect(() => {
     setEstimationInput('');
     setEstimationError('');
-    setSnowballSentNotice('');
+    setSelectedOrder([]);
+    setPowerupNotice('');
+    setScrambledOrder([0, 1, 2, 3]);
+    setScrambleTriggered(false);
   }, [currentQId]);
+
+  // 🌪️ Sneeuwstorm-hussel: schud de 4 knoppen halverwege door elkaar!
+  useEffect(() => {
+    if (
+      phase !== PHASES.QUESTION ||
+      activeAttack?.type !== ATTACK_TYPES.SCRAMBLE ||
+      gameState?.me?.answered
+    ) {
+      return undefined;
+    }
+    const timer = setTimeout(() => {
+      setScrambledOrder([2, 0, 3, 1]);
+      setScrambleTriggered(true);
+    }, 3200);
+    return () => clearTimeout(timer);
+  }, [phase, activeAttack?.type, gameState?.me?.answered, currentQId]);
 
   const handleJoinSubmit = (e) => {
     e.preventDefault();
@@ -85,9 +121,7 @@ export default function PlayerView({ initialRoomCode = '', initialSession = null
   };
 
   const handleLeaveGame = () => {
-    if (session?.roomCode) {
-      clearPlayerSession(session.roomCode);
-    }
+    if (session?.roomCode) clearPlayerSession(session.roomCode);
     setSession(null);
     setGameState(null);
     onExit();
@@ -95,10 +129,33 @@ export default function PlayerView({ initialRoomCode = '', initialSession = null
 
   const handleToggleStar = () => {
     if (!gameState?.me || gameState.me.starUsed || gameState.me.answered) return;
-    sendMessage({
-      type: 'TOGGLE_STAR',
-      armed: !gameState.me.starArmed,
-    });
+    sendMessage({ type: 'TOGGLE_STAR', armed: !gameState.me.starArmed });
+  };
+
+  const handleArmShield = () => {
+    if (!gameState?.me || gameState.me.shieldUsed || gameState.me.shieldArmed) return;
+    const ok = sendMessage({ type: 'ARM_SHIELD' });
+    if (ok) {
+      setPowerupNotice('🛡️ Kerstschild staat klaar! De volgende aanval kaatst terug.');
+    }
+  };
+
+  const handleUseAttack = (attackType) => {
+    if (!gameState?.canAttack) return;
+    const ok = sendMessage({ type: 'USE_ATTACK', attackType, mode: attackMode });
+    if (ok) {
+      const label =
+        attackType === ATTACK_TYPES.BLACKOUT
+          ? '🔦 Stroomstoring'
+          : attackType === ATTACK_TYPES.SCRAMBLE
+          ? '🌪️ Sneeuwstorm'
+          : '❄️ Sneeuwbal';
+      const targetText =
+        attackMode === 'leader' && gameState.leaderTarget
+          ? `${gameState.leaderTarget.avatar} ${gameState.leaderTarget.name}`
+          : 'een willekeurige tegenstander';
+      setPowerupNotice(`${label} klaargezet voor ${targetText}!`);
+    }
   };
 
   const handleAnswerChoice = (value) => {
@@ -118,16 +175,28 @@ export default function PlayerView({ initialRoomCode = '', initialSession = null
     sendMessage({ type: 'ANSWER', value: Number(cleaned) });
   };
 
-  const handleThrowSnowball = (mode) => {
-    if (!gameState?.canThrowSnowball) return;
-    const ok = sendMessage({ type: 'THROW_SNOWBALL', mode });
-    if (ok) {
-      setSnowballSentNotice(
-        mode === 'leader' && gameState.leaderTarget
-          ? `Sneeuwbal klaargezet voor ${gameState.leaderTarget.avatar} ${gameState.leaderTarget.name}!`
-          : 'Sneeuwbal gegooid naar een willekeurige tegenstander!'
-      );
-    }
+  const handleToggleOrderItem = (origIdx) => {
+    if (gameState?.me?.answered) return;
+    setSelectedOrder((prev) => {
+      if (prev.includes(origIdx)) {
+        return prev.filter((i) => i !== origIdx);
+      }
+      return [...prev, origIdx];
+    });
+  };
+
+  const handleSubmitOrder = () => {
+    const total = gameState?.question?.items?.length || 4;
+    if (selectedOrder.length !== total) return;
+    sendMessage({ type: 'ANSWER', value: selectedOrder });
+  };
+
+  const handlePickGift = (boxIndex) => {
+    sendMessage({ type: 'PICK_GIFT', boxIndex });
+  };
+
+  const handlePlaceWager = (amount) => {
+    sendMessage({ type: 'PLACE_WAGER', amount });
   };
 
   const handleEmojiTap = (emoji) => {
@@ -229,24 +298,115 @@ export default function PlayerView({ initialRoomCode = '', initialSession = null
 
   // === STAP 2: VERBONDEN MOBIELE CONTROLLER ===
   const me = gameState?.me;
-  const phase = gameState?.phase;
-  const question = gameState?.question;
 
-  const isSnowballedNow =
+  const isOverlayActive =
     phase === PHASES.QUESTION &&
-    Boolean(me?.snowballedBy) &&
+    Boolean(activeAttack) &&
     !me?.answered &&
-    clearedQuestionId !== question?.id;
+    clearedAttackQuestionId !== question?.id;
+
+  const isSnowballedNow = isOverlayActive && activeAttack?.type === ATTACK_TYPES.SNOWBALL;
+  const isBlackoutNow = isOverlayActive && activeAttack?.type === ATTACK_TYPES.BLACKOUT;
+  const isUpsideDownNow =
+    phase === PHASES.QUESTION &&
+    activeAttack?.type === ATTACK_TYPES.UPSIDE_DOWN &&
+    !me?.answered;
 
   const showEmojiBar =
     phase === PHASES.LOBBY ||
     phase === PHASES.REVEAL ||
     phase === PHASES.LEADERBOARD ||
+    phase === PHASES.MYSTERY_GIFT ||
     phase === PHASES.PODIUM;
+
+  const hasAnyPowerupBetween =
+    me &&
+    ((gameState?.canAttack && (!me.snowballUsed || !me.blackoutUsed || !me.scrambleUsed)) ||
+      (!me.shieldUsed && !me.shieldArmed));
+
+  const renderPowerupArsenal = () => {
+    if (!me || (!hasAnyPowerupBetween && !powerupNotice)) return null;
+
+    return (
+      <div className="snowball-box powerup-arsenal">
+        <p className="snowball-box-title">🎁 Powerups voor de volgende vraag</p>
+
+        {!me.shieldUsed && !me.shieldArmed && (
+          <button
+            type="button"
+            className="btn btn-gold btn-sm btn-full"
+            onClick={handleArmShield}
+          >
+            🛡️ Zet Kerstschild klaar (kaatst aanval terug!)
+          </button>
+        )}
+
+        {me.shieldArmed && (
+          <p className="shield-armed-note">🛡️ Kerstschild is actief — je bent beschermd!</p>
+        )}
+
+        {gameState?.canAttack && (!me.snowballUsed || !me.blackoutUsed || !me.scrambleUsed) && (
+          <>
+            <div className="target-mode-row" role="group" aria-label="Kies doelwit">
+              <button
+                type="button"
+                className={`target-pill ${attackMode === 'leader' ? 'is-active' : ''}`}
+                onClick={() => setAttackMode('leader')}
+              >
+                Op koploper{' '}
+                {gameState.leaderTarget
+                  ? `(${gameState.leaderTarget.avatar} ${gameState.leaderTarget.name})`
+                  : ''}
+              </button>
+              <button
+                type="button"
+                className={`target-pill ${attackMode === 'random' ? 'is-active' : ''}`}
+                onClick={() => setAttackMode('random')}
+              >
+                🎲 Willekeurig
+              </button>
+            </div>
+
+            <div className="attack-btn-grid">
+              {!me.snowballUsed && (
+                <button
+                  type="button"
+                  className="btn btn-frost btn-sm"
+                  onClick={() => handleUseAttack(ATTACK_TYPES.SNOWBALL)}
+                >
+                  ❄️ Sneeuwbal
+                </button>
+              )}
+              {!me.blackoutUsed && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => handleUseAttack(ATTACK_TYPES.BLACKOUT)}
+                >
+                  🔦 Stroomstoring
+                </button>
+              )}
+              {!me.scrambleUsed && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => handleUseAttack(ATTACK_TYPES.SCRAMBLE)}
+                >
+                  🌪️ Sneeuwstorm
+                </button>
+              )}
+            </div>
+          </>
+        )}
+
+        {powerupNotice && <p className="snowball-sent-pill">{powerupNotice}</p>}
+      </div>
+    );
+  };
 
   return (
     <div className="player-shell">
-      {/* Compacte bovenbalk met score, rang en verbindingsstatus */}
+      {/* Compacte bovenbalk */}
       <header className="player-topbar">
         <div className="player-identity">
           <span className="player-top-avatar" aria-hidden="true">
@@ -283,7 +443,6 @@ export default function PlayerView({ initialRoomCode = '', initialSession = null
         </div>
       </header>
 
-      {/* Reconnect- of foutmelding zonder punten te verliezen */}
       {connStatus !== 'connected' && (
         <div className="player-conn-banner" role="status" aria-live="polite">
           <span>
@@ -303,9 +462,8 @@ export default function PlayerView({ initialRoomCode = '', initialSession = null
         </div>
       )}
 
-      {/* HOOFDINHOUD MOBIEL — 100dvh, geen scrollen tijdens antwoorden */}
+      {/* HOOFDINHOUD MOBIEL */}
       <main className="player-main">
-        {/* Wachten op eerste STATE_SYNC */}
         {!gameState && (
           <section className="player-center-card">
             <span className="player-big-emoji" aria-hidden="true">
@@ -331,24 +489,118 @@ export default function PlayerView({ initialRoomCode = '', initialSession = null
             <div className="player-powerup-legend">
               <div className="legend-row">
                 <span aria-hidden="true">⭐</span>
-                <span>
-                  <strong>Kerstster (2x):</strong> zet aan vóór je antwoordt (1x per spel)
-                </span>
+                <span><strong>Kerstster:</strong> 2x punten op een vraag</span>
               </div>
               <div className="legend-row">
                 <span aria-hidden="true">❄️</span>
-                <span>
-                  <strong>Sneeuwbal:</strong> laat iemand scherm vegen bij de volgende vraag
-                </span>
+                <span><strong>Sneeuwbal &amp; 🔦 Stroomstoring:</strong> pest een tegenstander</span>
+              </div>
+              <div className="legend-row">
+                <span aria-hidden="true">🛡️</span>
+                <span><strong>Kerstschild:</strong> kaatst een aanval terug naar de gooier!</span>
               </div>
             </div>
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={handleLeaveGame}
-            >
+            <button type="button" className="btn btn-ghost btn-sm" onClick={handleLeaveGame}>
               Verlaat kamer
             </button>
+          </section>
+        )}
+
+        {/* 3-2-1 AFTEL-INTRO */}
+        {phase === PHASES.COUNTDOWN && question && (
+          <section className="player-center-card">
+            <span className="category-badge">{question.category}</span>
+            <div className="player-countdown-big">{gameState.countdownNum}</div>
+            <h1>Houd je vingers klaar!</h1>
+            {gameState.isFinalQuestion && (
+              <p className="final-wager-pill">
+                💰 Finale-inzet: {me?.myWager || 0} punten op het spel!
+              </p>
+            )}
+          </section>
+        )}
+
+        {/* 🎁 MYSTERY KERSTPAKJE */}
+        {phase === PHASES.MYSTERY_GIFT && gameState.mystery && (
+          <section className="player-center-card">
+            <span className="final-wager-pill">🎁 BONUSRONDE</span>
+            {gameState.mystery.outcome ? (
+              <>
+                <span className="player-big-emoji" aria-hidden="true">
+                  {gameState.mystery.outcome.icon}
+                </span>
+                <h1>{gameState.mystery.outcome.title}</h1>
+                <p>{gameState.mystery.outcome.description}</p>
+              </>
+            ) : gameState.mystery.isPicker ? (
+              <>
+                <h1>Kies jouw Mystery Pakje!</h1>
+                <p>Tik op één van de 3 cadeautjes — wat zit erin?</p>
+                <div className="mobile-gift-grid">
+                  {MYSTERY_BOXES.map((box) => (
+                    <button
+                      key={box.id}
+                      type="button"
+                      className="mobile-gift-btn"
+                      style={{ '--gift-bg': box.color, '--gift-ribbon': box.ribbon }}
+                      onClick={() => handlePickGift(box.id)}
+                    >
+                      <span className="mobile-gift-icon" aria-hidden="true">{box.icon}</span>
+                      <strong>{box.label}</strong>
+                    </button>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <>
+                <span className="player-big-emoji" aria-hidden="true">🎁</span>
+                <h1>
+                  {gameState.mystery.pickerAvatar} {gameState.mystery.pickerName} kiest een
+                  pakje!
+                </h1>
+                <p>Kijk op het TV-scherm en stuur alvast emoji’s!</p>
+              </>
+            )}
+          </section>
+        )}
+
+        {/* 💰 FINALE-INZET */}
+        {phase === PHASES.FINAL_WAGER && question && me && (
+          <section className="player-center-card wager-mobile-card">
+            <span className="final-wager-pill">💰 DE GROTE FINALE</span>
+            <h1>Zet je punten in!</h1>
+            <p>
+              Categorie: <strong>{question.category}</strong>. Goed = erbij, fout = kwijt!
+            </p>
+
+            {me.myWager !== null ? (
+              <div className="wager-locked-banner">
+                <strong>Inzet vergrendeld: {me.myWager.toLocaleString('nl-NL')} punten!</strong>
+                <span>Even wachten tot iedereen heeft ingezet...</span>
+              </div>
+            ) : (
+              <div className="mobile-wager-grid">
+                {[
+                  { label: '0% — Veilig', pct: 0 },
+                  { label: '25% — Voorzichtig', pct: 0.25 },
+                  { label: '50% — Gedurfd', pct: 0.5 },
+                  { label: '100% — Alles of niets!', pct: 1 },
+                ].map((opt) => {
+                  const pts = Math.round((me.wagerCap * opt.pct) / 10) * 10;
+                  return (
+                    <button
+                      key={opt.pct}
+                      type="button"
+                      className={`mobile-wager-btn ${opt.pct === 1 ? 'is-allin' : ''}`}
+                      onClick={() => handlePlaceWager(pts)}
+                    >
+                      <strong>{opt.label}</strong>
+                      <span>{pts.toLocaleString('nl-NL')} pt</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </section>
         )}
 
@@ -357,14 +609,37 @@ export default function PlayerView({ initialRoomCode = '', initialSession = null
           <section className="player-question-wrap" aria-label="Antwoord geven">
             <div className="player-q-header">
               <span className="player-q-num">
-                Vraag {gameState.questionIndex + 1}/{gameState.totalQuestions}
+                {gameState.isFinalQuestion
+                  ? `💰 Finale (${me.myWager || 0} pt)`
+                  : `Vraag ${gameState.questionIndex + 1}/${gameState.totalQuestions}`}
               </span>
               <span className="player-q-cat">{question.category}</span>
             </div>
 
             <p className="player-q-text">{question.question}</p>
 
-            {/* Kerstster 2x Powerup-knop (vóór het antwoorden) */}
+            {/* Progressieve emoji hints op mobiel */}
+            {question.type === 'emoji_riddle' && question.emojis && (
+              <div className="mobile-emoji-clues" aria-label="Emoji hints">
+                {question.emojis.map((em, i) => (
+                  <span key={i} className="mobile-emoji-clue-chip">{em}</span>
+                ))}
+              </div>
+            )}
+
+            {/* Prank-waarschuwing voor Sneeuwstorm of Kopstand */}
+            {scrambleTriggered && !me.answered && (
+              <div className="prank-banner">
+                🌪️ Sneeuwstorm van {activeAttack?.attackerAvatar} {activeAttack?.attackerName}! Knoppen gehusseld!
+              </div>
+            )}
+            {isUpsideDownNow && (
+              <div className="prank-banner">
+                🙃 Grinch-grapje! Je antwoorden staan op z’n kop!
+              </div>
+            )}
+
+            {/* Kerstster 2x Powerup */}
             {!me.answered && !me.starUsed && (
               <button
                 type="button"
@@ -381,7 +656,6 @@ export default function PlayerView({ initialRoomCode = '', initialSession = null
               </button>
             )}
 
-            {/* Antwoordveld of vergrendeld-scherm */}
             {me.answered ? (
               <div className="player-locked-card">
                 <span className="locked-icon" aria-hidden="true">✓</span>
@@ -391,64 +665,41 @@ export default function PlayerView({ initialRoomCode = '', initialSession = null
                     ? '⭐ Met 2x Kerstster-bonus! Nu duimen voor de uitslag...'
                     : 'Even wachten tot de rest klaar is.'}
                 </p>
-
-                {gameState.canThrowSnowball && !snowballSentNotice && (
-                  <div className="snowball-box">
-                    <p className="snowball-box-title">
-                      ❄️ Gooi je sneeuwbal voor de volgende vraag?
-                    </p>
-                    <div className="snowball-btn-row">
-                      {gameState.leaderTarget && (
-                        <button
-                          type="button"
-                          className="btn btn-frost"
-                          onClick={() => handleThrowSnowball('leader')}
-                        >
-                          Op koploper ({gameState.leaderTarget.avatar}{' '}
-                          {gameState.leaderTarget.name})
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        className="btn btn-ghost"
-                        onClick={() => handleThrowSnowball('random')}
-                      >
-                        Willekeurig
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {snowballSentNotice && (
-                  <p className="snowball-sent-pill">{snowballSentNotice}</p>
-                )}
+                {renderPowerupArsenal()}
               </div>
             ) : (
-              <div className="player-pad-container">
-                {/* Meerkeuze 2x2 knoppen (geen scrollen) */}
-                {question.type === 'multiple_choice' && (
+              <div
+                className={`player-pad-container ${
+                  isUpsideDownNow ? 'is-upside-down' : ''
+                }`}
+              >
+                {/* Meerkeuze & Emoji-raadsel 2x2 knoppen */}
+                {(question.type === 'multiple_choice' ||
+                  question.type === 'emoji_riddle') && (
                   <div className="mobile-mc-grid">
-                    {question.options.map((opt, idx) => (
+                    {optionIndices.map((origIdx) => (
                       <button
-                        key={idx}
+                        key={origIdx}
                         type="button"
                         className="mobile-answer-btn"
                         style={{
-                          '--btn-bg': OPTION_STYLES[idx].bg,
-                          '--btn-border': OPTION_STYLES[idx].border,
+                          '--btn-bg': OPTION_STYLES[origIdx].bg,
+                          '--btn-border': OPTION_STYLES[origIdx].border,
                         }}
-                        onClick={() => handleAnswerChoice(idx)}
+                        onClick={() => handleAnswerChoice(origIdx)}
                       >
                         <span className="mobile-answer-shape" aria-hidden="true">
-                          {OPTION_STYLES[idx].shape}
+                          {OPTION_STYLES[origIdx].shape}
                         </span>
-                        <span className="mobile-answer-label">{opt}</span>
+                        <span className="mobile-answer-label">
+                          {question.options[origIdx]}
+                        </span>
                       </button>
                     ))}
                   </div>
                 )}
 
-                {/* Waar of niet waar */}
+                {/* Waar / Niet waar */}
                 {question.type === 'true_false' && (
                   <div className="mobile-tf-grid">
                     <button
@@ -514,12 +765,90 @@ export default function PlayerView({ initialRoomCode = '', initialSession = null
                   </form>
                 )}
 
-                {/* Interactieve Sneeuwbal-laag die weggeveegd moet worden! */}
+                {/* Op volgorde zetten (1 -> 4 aantikken) */}
+                {question.type === 'ordering' && (
+                  <div className="mobile-ordering-wrap">
+                    <div className="mobile-ordering-hint">
+                      <span>
+                        Tik aan van 1 naar {question.items?.length || 4}
+                        {question.orderHint ? ` (${question.orderHint})` : ''}
+                      </span>
+                      {selectedOrder.length > 0 && (
+                        <button
+                          type="button"
+                          className="text-action-btn"
+                          onClick={() => setSelectedOrder([])}
+                        >
+                          Opnieuw
+                        </button>
+                      )}
+                    </div>
+                    <div className="mobile-ordering-list">
+                      {(question.orderingShuffle || [0, 1, 2, 3]).map((origIdx) => {
+                        const pos = selectedOrder.indexOf(origIdx);
+                        const chosen = pos !== -1;
+                        return (
+                          <button
+                            key={origIdx}
+                            type="button"
+                            className={`mobile-order-item ${chosen ? 'is-picked' : ''}`}
+                            onClick={() => handleToggleOrderItem(origIdx)}
+                          >
+                            <span className="order-slot-badge">
+                              {chosen ? pos + 1 : '•'}
+                            </span>
+                            <span className="order-item-text">
+                              {question.items?.[origIdx]}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-gold btn-full"
+                      disabled={selectedOrder.length !== (question.items?.length || 4)}
+                      onClick={handleSubmitOrder}
+                    >
+                      Bevestig volgorde ({selectedOrder.length}/{question.items?.length || 4})
+                    </button>
+                  </div>
+                )}
+
+                {/* Wie van de familie...? */}
+                {question.type === 'family_vote' && (
+                  <div className="mobile-vote-grid">
+                    {(question.voteCandidates || []).map((cand) => (
+                      <button
+                        key={cand.id}
+                        type="button"
+                        className="mobile-vote-card"
+                        onClick={() => handleAnswerChoice(cand.id)}
+                      >
+                        <span className="mobile-vote-avatar" aria-hidden="true">
+                          {cand.avatar}
+                        </span>
+                        <strong className="mobile-vote-name">{cand.name}</strong>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {/* ❄️ Sneeuwbal-overlay */}
                 {isSnowballedNow && (
                   <SnowballOverlay
-                    attackerName={me.snowballedBy?.attackerName}
-                    attackerAvatar={me.snowballedBy?.attackerAvatar}
-                    onCleared={() => setClearedQuestionId(question.id)}
+                    attackerName={activeAttack?.attackerName}
+                    attackerAvatar={activeAttack?.attackerAvatar}
+                    onCleared={() => setClearedAttackQuestionId(question.id)}
+                  />
+                )}
+
+                {/* 🔦 Stroomstoring (Zaklamp) overlay */}
+                {isBlackoutNow && (
+                  <BlackoutOverlay
+                    attackerName={activeAttack?.attackerName}
+                    attackerAvatar={activeAttack?.attackerAvatar}
+                    onCleared={() => setClearedAttackQuestionId(question.id)}
                   />
                 )}
               </div>
@@ -559,6 +888,12 @@ export default function PlayerView({ initialRoomCode = '', initialSession = null
                       : `${me.roundResult.diff.toLocaleString('nl-NL')} ${
                           question.unit || ''
                         } eraf`
+                    : question?.type === 'ordering'
+                    ? `${me.roundResult.matches || 0} van ${me.roundResult.totalSlots || 4} op de juiste plek!`
+                    : question?.type === 'family_vote'
+                    ? me.roundResult.isCorrect
+                      ? 'Je zat bij de meerderheid!'
+                      : 'Gezellige stem!'
                     : me.roundResult.isCorrect
                     ? 'Helemaal goed!'
                     : me.roundResult.answered
@@ -567,9 +902,16 @@ export default function PlayerView({ initialRoomCode = '', initialSession = null
                 </h1>
 
                 <div className="feedback-points">
-                  +{me.roundResult.pointsEarned.toLocaleString('nl-NL')} punten
+                  {me.roundResult.pointsEarned >= 0 ? '+' : ''}
+                  {me.roundResult.pointsEarned.toLocaleString('nl-NL')} punten
                   {me.roundResult.usedStar && (
                     <span className="star-tag">⭐ 2x Kerstster!</span>
+                  )}
+                  {me.roundResult.wagerOutcome === 'won' && (
+                    <span className="star-tag">💰 Inzet gewonnen!</span>
+                  )}
+                  {me.roundResult.wagerOutcome === 'lost' && (
+                    <span className="wager-lost-tag">💔 Inzet verloren</span>
                   )}
                 </div>
 
@@ -592,40 +934,7 @@ export default function PlayerView({ initialRoomCode = '', initialSession = null
               </div>
             )}
 
-            {/* Sneeuwbal powerup gooien tussen de vragen door */}
-            {gameState.canThrowSnowball && !snowballSentNotice && (
-              <div className="snowball-box">
-                <p className="snowball-box-title">
-                  ❄️ Powerup beschikbaar: Gooi een sneeuwbal!
-                </p>
-                <p className="snowball-box-sub">
-                  Laat het scherm van je tegenstander bij de volgende vraag ondersneeuwen.
-                </p>
-                <div className="snowball-btn-row">
-                  {gameState.leaderTarget && (
-                    <button
-                      type="button"
-                      className="btn btn-frost"
-                      onClick={() => handleThrowSnowball('leader')}
-                    >
-                      Gooi op koploper ({gameState.leaderTarget.avatar}{' '}
-                      {gameState.leaderTarget.name})
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="btn btn-ghost"
-                    onClick={() => handleThrowSnowball('random')}
-                  >
-                    Willekeurige speler
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {snowballSentNotice && (
-              <div className="snowball-sent-pill">{snowballSentNotice}</div>
-            )}
+            {renderPowerupArsenal()}
           </section>
         )}
 
@@ -650,7 +959,7 @@ export default function PlayerView({ initialRoomCode = '', initialSession = null
         )}
       </main>
 
-      {/* Live Emoji-reactiebalk (in lobby, na vragen, tussenstand en podium) */}
+      {/* Live Emoji-reactiebalk */}
       {showEmojiBar && (
         <footer className="emoji-bar" aria-label="Stuur live reactie naar het TV-scherm">
           {REACTION_EMOJIS.map((item) => (

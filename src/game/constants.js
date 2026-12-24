@@ -1,7 +1,5 @@
 export const PEER_PREFIX = 'grote-kerstquiz-2025-';
 
-// Betrouwbare openbare STUN-servers voor stabiele WebRTC-verbindingen
-// tussen Apple TV / laptop (Wi-Fi) en iPhones (Wi-Fi of 4G/5G).
 export const PEER_CONFIG = {
   debug: 1,
   config: {
@@ -15,10 +13,38 @@ export const PEER_CONFIG = {
 
 export const PHASES = {
   LOBBY: 'LOBBY',
+  COUNTDOWN: 'COUNTDOWN',
   QUESTION: 'QUESTION',
   REVEAL: 'REVEAL',
   LEADERBOARD: 'LEADERBOARD',
+  MYSTERY_GIFT: 'MYSTERY_GIFT',
+  FINAL_WAGER: 'FINAL_WAGER',
   PODIUM: 'PODIUM',
+};
+
+export const QUESTION_TYPES = {
+  MULTIPLE_CHOICE: 'multiple_choice',
+  TRUE_FALSE: 'true_false',
+  ESTIMATION: 'estimation',
+  FAMILY_VOTE: 'family_vote',
+  EMOJI_RIDDLE: 'emoji_riddle',
+  ORDERING: 'ordering',
+};
+
+export const QUESTION_TYPE_LABELS = {
+  multiple_choice: 'Meerkeuze',
+  true_false: 'Waar of niet waar',
+  estimation: 'Schattingsvraag',
+  family_vote: '🎭 Wie van de familie…?',
+  emoji_riddle: '🧩 Emoji-raadsel',
+  ordering: '📊 Op volgorde zetten',
+};
+
+export const ATTACK_TYPES = {
+  SNOWBALL: 'snowball',
+  BLACKOUT: 'blackout',
+  SCRAMBLE: 'scramble',
+  UPSIDE_DOWN: 'upside_down',
 };
 
 export const AVATARS = [
@@ -47,7 +73,12 @@ export const OPTION_STYLES = [
   { key: 'D', shape: '■', colorVar: '--opt-d', bg: '#1E6B42', border: '#5AC48A' },
 ];
 
-// Vermijd verwarrende letters zoals O, I, L
+export const MYSTERY_BOXES = [
+  { id: 0, label: 'Rood lint', color: '#A82431', ribbon: '#E6B85C', icon: '🎁' },
+  { id: 1, label: 'Dennen-groen', color: '#1E6B42', ribbon: '#F6D586', icon: '🎄' },
+  { id: 2, label: 'Winternacht', color: '#1C6373', ribbon: '#8ED1E6', icon: '❄️' },
+];
+
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ';
 
 export function generateRoomCode(length = 4) {

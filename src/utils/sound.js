@@ -60,6 +60,15 @@ class ChristmasSoundEngine {
     this.playTone(783.99, { start: 0.16, duration: 0.28, type: 'triangle', gain: 0.12 });
   }
 
+  playCountdownBeat(isGo = false) {
+    if (isGo) {
+      this.playTone(783.99, { start: 0, duration: 0.22, type: 'triangle', gain: 0.14 });
+      this.playTone(1046.5, { start: 0.06, duration: 0.3, type: 'sine', gain: 0.13 });
+    } else {
+      this.playTone(440, { start: 0, duration: 0.12, type: 'triangle', gain: 0.11 });
+    }
+  }
+
   playQuestionStart() {
     const notes = [392.0, 493.88, 587.33, 783.99];
     notes.forEach((n, idx) => {
@@ -82,7 +91,6 @@ class ChristmasSoundEngine {
   }
 
   playReveal() {
-    // Warme kerstbel-drieklank
     this.playTone(523.25, { start: 0, duration: 0.55, type: 'triangle', gain: 0.13 });
     this.playTone(659.25, { start: 0.06, duration: 0.55, type: 'triangle', gain: 0.12 });
     this.playTone(783.99, { start: 0.12, duration: 0.65, type: 'sine', gain: 0.13 });
@@ -96,12 +104,29 @@ class ChristmasSoundEngine {
     });
   }
 
+  playShieldReflect() {
+    this.playTone(587.33, { start: 0, duration: 0.14, type: 'sine', gain: 0.12 });
+    this.playTone(880, { start: 0.08, duration: 0.18, type: 'triangle', gain: 0.13 });
+    this.playTone(1174.66, { start: 0.16, duration: 0.35, type: 'sine', gain: 0.12 });
+  }
+
+  playMysteryOpen() {
+    const notes = [440, 554.37, 659.25, 880, 1108.73];
+    notes.forEach((n, idx) => {
+      this.playTone(n, { start: idx * 0.06, duration: 0.32, type: 'triangle', gain: 0.12 });
+    });
+  }
+
+  playBlackout() {
+    this.playTone(310, { start: 0, duration: 0.18, type: 'sawtooth', gain: 0.07 });
+    this.playTone(185, { start: 0.12, duration: 0.32, type: 'sine', gain: 0.11 });
+  }
+
   playSnowball() {
     if (this.muted) return;
     const ctx = this.init();
     if (!ctx) return;
 
-    // Gefilterde ruis voor sneeuwbal-whoosh + zachte plof
     const duration = 0.35;
     const bufferSize = Math.floor(ctx.sampleRate * duration);
     const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
@@ -137,7 +162,6 @@ class ChristmasSoundEngine {
   }
 
   playPodium() {
-    // Feestelijk kort kerst-fanfaremotief (geïnspireerd op belletjes)
     const melody = [
       { f: 659.25, t: 0.0, d: 0.16 },
       { f: 659.25, t: 0.18, d: 0.16 },
@@ -154,7 +178,6 @@ class ChristmasSoundEngine {
     melody.forEach((m) => {
       this.playTone(m.f, { start: m.t, duration: m.d, type: 'triangle', gain: 0.13 });
     });
-    // Akkoord onder de slotnoot
     this.playTone(523.25, { start: 2.22, duration: 0.85, type: 'sine', gain: 0.1 });
     this.playTone(783.99, { start: 2.22, duration: 0.85, type: 'sine', gain: 0.1 });
     this.playTone(1046.5, { start: 2.22, duration: 0.9, type: 'sine', gain: 0.09 });

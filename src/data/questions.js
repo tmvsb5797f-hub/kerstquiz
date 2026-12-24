@@ -7,9 +7,12 @@
  *  óf ze permanent hieronder aanpassen voor GitHub Pages.
  *
  *  ONDERSTEUNDE VRAAGTYPES (`type`):
- *  1. 'multiple_choice'  -> options: [4 antwoorden], correctAnswer: 0..3
- *  2. 'true_false'       -> correctAnswer: true | false
- *  3. 'estimation'       -> correctAnswer: getal, unit: 'meter' | 'jaar' | ...
+ *  1. 'multiple_choice' -> options: [4 antwoorden], correctAnswer: 0..3
+ *  2. 'true_false'      -> correctAnswer: true | false
+ *  3. 'estimation'      -> correctAnswer: getal, unit: 'meter' | 'jaar' | ...
+ *  4. 'emoji_riddle'    -> emojis: ['👦','🏠','😱','🎄'], options: [4], correctAnswer: 0..3
+ *  5. 'ordering'        -> items: [4 items in de JUISTE volgorde], orderHint: 'Van oud naar nieuw'
+ *  6. 'family_vote'     -> stem op een van de spelers in de kamer (meeste stemmen wint!)
  * ============================================================================
  */
 
@@ -42,6 +45,18 @@ export const QUESTIONS = [
   },
   {
     id: 'q2',
+    type: 'ordering',
+    categoryId: 'tradities',
+    category: 'Kersttradities',
+    question: 'Zet deze december-momenten in de juiste volgorde op de kalender!',
+    orderHint: 'Van vroeg in december naar laat',
+    items: ['Pakjesavond', 'Kortste dag van het jaar', 'Kerstavond', 'Oudjaarsavond'],
+    timeLimit: 24,
+    explanation:
+      '5 december → 21 december (winterzonnewende) → 24 december → 31 december. De gezelligste maand van het jaar!',
+  },
+  {
+    id: 'q3',
     type: 'estimation',
     categoryId: 'tradities',
     category: 'Kersttradities',
@@ -49,25 +64,39 @@ export const QUESTIONS = [
     correctAnswer: 367,
     unit: 'meter',
     tolerance: 90,
-    timeLimit: 25,
+    timeLimit: 24,
     explanation:
       'De zendmast is 366,8 meter hoog en wordt sinds 1992 bijna elk jaar met honderden lampen omgetoverd tot de grootste kerstboom ter wereld.',
-  },
-  {
-    id: 'q3',
-    type: 'true_false',
-    categoryId: 'tradities',
-    category: 'Kersttradities',
-    question: 'In Nederland is Tweede Kerstdag (26 december) een officiële nationale feestdag, maar in de Verenigde Staten meestal een gewone werkdag.',
-    correctAnswer: true,
-    timeLimit: 16,
-    explanation:
-      'Waar! In de VS vieren ze vooral Christmas Eve en Christmas Day (25 december); 26 december is daar geen federale feestdag.',
   },
 
   // === KERSTFILMS ===
   {
     id: 'q4',
+    type: 'emoji_riddle',
+    categoryId: 'films',
+    category: 'Kerstfilms',
+    question: 'Raad de beroemde kerstfilm aan de hand van de emoji’s! Hoe sneller, hoe meer punten!',
+    emojis: ['👦', '🏠', '😱', '🎄'],
+    options: ['Elf', 'Home Alone', 'The Polar Express', 'The Grinch'],
+    correctAnswer: 1,
+    timeLimit: 22,
+    explanation:
+      'Kevin McCallister blijft alleen thuis terwijl zijn familie naar Parijs vliegt — dé klassieker uit 1990!',
+  },
+  {
+    id: 'q5',
+    type: 'ordering',
+    categoryId: 'films',
+    category: 'Kerstfilms',
+    question: 'Zet deze kerstfilms van OUDSTE naar NIEUWSTE bioscooprelease!',
+    orderHint: 'Van oudste naar nieuwste film',
+    items: ['Home Alone', 'Love Actually', 'The Polar Express', 'Klaus'],
+    timeLimit: 26,
+    explanation:
+      'Home Alone (1990), Love Actually (2003), The Polar Express (2004) en Netflix-parel Klaus (2019).',
+  },
+  {
+    id: 'q6',
     type: 'estimation',
     categoryId: 'films',
     category: 'Kerstfilms',
@@ -75,54 +104,31 @@ export const QUESTIONS = [
     correctAnswer: 1990,
     unit: 'jaar',
     tolerance: 12,
-    timeLimit: 24,
+    timeLimit: 22,
     image: './images/home-alone-huis.svg',
     imageAlt: 'Een besneeuwd rood bakstenen huis vol feestelijke kerstverlichting',
     explanation:
       'Home Alone ging in november 1990 in première en groeide uit tot een van de grootste kerstklassiekers aller tijden.',
   },
-  {
-    id: 'q5',
-    type: 'multiple_choice',
-    categoryId: 'films',
-    category: 'Kerstfilms',
-    question: 'In welke bekende kerstfilm stapt een jongen op kerstavond aan boord van een magische stoomtrein naar de Noordpool?',
-    options: ['Elf', 'The Polar Express', 'Klaus', 'The Holiday'],
-    correctAnswer: 1,
-    timeLimit: 18,
-    explanation:
-      'In The Polar Express (2004) vertrekt de trein vlak voor middernacht rechtstreeks naar de werkplaats van de Kerstman.',
-  },
-  {
-    id: 'q6',
-    type: 'multiple_choice',
-    categoryId: 'films',
-    category: 'Kerstfilms',
-    question: 'Welke groene mopperkont probeert in het dorp Whoville alle kerstcadeaus en versieringen te stelen?',
-    options: ['Scrooge', 'De Grinch', 'Jack Skellington', 'Krampus'],
-    correctAnswer: 1,
-    timeLimit: 18,
-    explanation:
-      'De Grinch, bedacht door Dr. Seuss in 1957, woont boven Whoville maar ontdekt uiteindelijk toch de echte warmte van Kerstmis.',
-  },
 
   // === KERSTMUZIEK ===
   {
     id: 'q7',
-    type: 'multiple_choice',
+    type: 'emoji_riddle',
     categoryId: 'muziek',
     category: 'Kerstmuziek',
-    question: 'Welke wereldberoemde kersthit van Mariah Carey kwam oorspronkelijk uit in 1994?',
+    question: 'Welke wereldberoemde kersthit beelden deze emoji’s uit?',
+    emojis: ['💔', '🎁', '📅', '🎄'],
     options: [
-      'Last Christmas',
       'All I Want for Christmas Is You',
+      'Last Christmas',
       'Driving Home for Christmas',
-      'Santa Tell Me',
+      'Jingle Bell Rock',
     ],
     correctAnswer: 1,
-    timeLimit: 18,
+    timeLimit: 22,
     explanation:
-      'Mariah Carey schreef en nam "All I Want for Christmas Is You" in 1994 op. Sindsdien keert het nummer elk jaar terug bovenaan de hitlijsten.',
+      '"Last Christmas, I gave you my heart…" — de tijdloze hit van Wham! uit 1984.',
   },
   {
     id: 'q8',
@@ -145,7 +151,7 @@ export const QUESTIONS = [
     correctAnswer: 241,
     unit: 'seconden',
     tolerance: 45,
-    timeLimit: 25,
+    timeLimit: 24,
     image: './images/kerst-plaat.svg',
     imageAlt: 'Een glanzende gouden kerst-vinylplaat met muzieknoten en sterretjes',
     explanation:
@@ -213,5 +219,27 @@ export const QUESTIONS = [
     imageAlt: 'Een feestelijke kersttafel met een rode kip-emmer en kerststerren',
     explanation:
       'Helemaal waar! Sinds een slimme reclamecampagne in 1974 ("Kurisumasu ni wa Kentakkii!") is KFC dé kersttraditie in Japan.',
+  },
+
+  // === EIGEN / FAMILIE (Stemrondes!) ===
+  {
+    id: 'q15',
+    type: 'family_vote',
+    categoryId: 'familie',
+    category: 'Eigen / Familie',
+    question: 'Wie van de familie staat op kerstavond het langst in de keuken óf bemoeit zich het meest met het gourmetten?',
+    timeLimit: 20,
+    explanation:
+      'De meerderheid beslist! Iedereen die op de meest gekozen persoon stemde pakt de punten.',
+  },
+  {
+    id: 'q16',
+    type: 'family_vote',
+    categoryId: 'familie',
+    category: 'Eigen / Familie',
+    question: 'Wie van ons heeft dit jaar stiekem het meest uitgekeken naar het uitpakken van de kerstcadeautjes?',
+    timeLimit: 20,
+    explanation:
+      'Eerlijk zeggen: stiekem schudden aan de pakjes onder de boom hoort er natuurlijk gewoon bij!',
   },
 ];

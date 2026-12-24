@@ -201,7 +201,14 @@ export function importQuestionPack(jsonString) {
       }
     }
 
-    const validTypes = new Set(['multiple_choice', 'true_false', 'estimation']);
+    const validTypes = new Set([
+      'multiple_choice',
+      'true_false',
+      'estimation',
+      'family_vote',
+      'emoji_riddle',
+      'ordering',
+    ]);
     const existing = loadCustomQuestions();
     const existingIds = new Set(existing.map((q) => q.id));
     let addedCount = 0;
@@ -220,7 +227,13 @@ export function importQuestionPack(jsonString) {
         categoryId: q.categoryId || 'familie',
         category: q.category || 'Eigen / Familie',
         question: String(q.question).trim(),
-        options: q.type === 'multiple_choice' ? (q.options || []).slice(0, 4) : undefined,
+        options:
+          q.type === 'multiple_choice' || q.type === 'emoji_riddle'
+            ? (q.options || []).slice(0, 4)
+            : undefined,
+        emojis: q.type === 'emoji_riddle' ? (q.emojis || []).slice(0, 4) : undefined,
+        items: q.type === 'ordering' ? (q.items || []).slice(0, 4) : undefined,
+        orderHint: q.type === 'ordering' ? q.orderHint || '' : undefined,
         correctAnswer: q.correctAnswer,
         unit: q.type === 'estimation' ? q.unit || '' : undefined,
         tolerance: q.type === 'estimation' ? Number(q.tolerance) || undefined : undefined,
